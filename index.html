@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام إدارة التحميلات اليومية للفروع</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #f3f6fa;
+      color: #1e293b;
+    }
+    .report-table th, .report-table td {
+      border: 1px solid #475569;
+      padding: 6px 8px;
+      text-align: center;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .report-table thead th {
+      background-color: #c6e0b4;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    .branch-cell {
+      background-color: #bdd7ee;
+      font-weight: 700;
+      text-align: right !important;
+      color: #0f172a;
+    }
+    .total-row td {
+      background-color: #f8cbad;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .sub-table th {
+      background-color: #bdd7ee;
+      border: 1px solid #475569;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .sub-table td {
+      border: 1px solid #475569;
+      padding: 5px 8px;
+      font-size: 12px;
+      text-align: center;
+      background-color: #ffffff;
+    }
+    .sub-table tr.highlight-td td {
+      background-color: #fce4d6;
+      font-weight: 700;
+    }
+    .combo-dropdown {
+      position: absolute;
+      z-index: 50;
+      top: 100%;
+      left: 0;
+      right: 0;
+      max-height: 220px;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+      margin-top: 4px;
+    }
+    .combo-option {
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 1px solid #f1f5f9;
+      text-align: right;
+    }
+    .combo-option:last-child {
+      border-bottom: none;
+    }
+    .combo-option:hover {
+      background-color: #eff6ff;
+      color: #1d4ed8;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .print-area { box-shadow: none !important; margin: 0 !important; width: 100% !important; }
+    }
+  </style>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+</head>
+<body class="p-3 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <div class="no-print bg-white rounded-2xl shadow p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border border-slate-200">
+      <div>
+        <h1 class="text-2xl font-extrabold text-slate-900">نظام التحميلات اليومية للفروع والتقارير</h1>
+        <p class="text-sm text-slate-500 mt-1">إدارة الفروع والأصناف المتغيرة، حساب تحميلات البلاستيك والوارد والمنح، وتصدير Excel وPDF</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="exportExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition shadow-sm">
+          تصدير Excel (.xlsx)
+        </button>
+        <button onclick="exportPDF()" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition shadow-sm">
+          تصدير PDF للطباعة
+        </button>
+        <button onclick="clearCurrentDay()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-3 py-2.5 rounded-xl font-bold text-sm transition">
+          تفريغ إدخال اليوم
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="no-print flex flex-wrap gap-2 bg-white p-2 rounded-2xl shadow-sm border border-slate-200">
+      <button id="tab-entry" onclick="switchTab('entry')" class="tab-btn px-5 py-2.5 rounded-xl font-bold text-sm bg-blue-600 text-white">
+        1. إدخال التحميلات اليومية
+      </button>
+      <button id="tab-settings" onclick="switchTab('settings')" class="tab-btn px-5 py-2.5 rounded-xl font-bold text-sm bg-slate-100 text-slate-700 hover:bg-slate-200">
+        2. إدارة الفروع والأصناف والبلاستيك
+      </button>
+      <button id="tab-report" onclick="switchTab('report')" class="tab-btn px-5 py-2.5 rounded-xl font-bold text-sm bg-slate-100 text-slate-700 hover:bg-slate-200">
+        3. معاينة التقرير والطباعة
+      </button>
+    </div>
+
+    <!-- TAB 1: DAILY ENTRY -->
+    <div id="panel-entry" class="no-print space-y-6">
+      <div class="bg-white rounded-2xl shadow p-5 border border-slate-200 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
+          <div class="flex items-center gap-3">
+            <label class="font-bold text-slate-700">تاريخ التقرير:</label>
+            <input type="date" id="reportDate" onchange="updateReport()" class="border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-800" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="openQuickAddModal('branch')" class="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-xl font-bold text-xs transition">
+              + إضافة فرع جديد
+            </button>
+            <button type="button" onclick="openQuickAddModal('item')" class="bg-violet-600 hover:bg-violet-700 text-white px-3.5 py-2 rounded-xl font-bold text-xs transition">
+              + إضافة صنف جديد
+            </button>
+            <span class="text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg font-semibold">
+              يتم الحفظ تلقائيًا على جهازك
+            </span>
+          </div>
+        </div>
+
+        <h2 class="text-lg font-extrabold text-slate-800">إضافة تحميل جديد للفرع (اختر من القائمة أو اكتب اسم فرع/صنف جديد)</h2>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <!-- Branch Combo -->
+          <div class="relative" data-combo="branches">
+            <label class="block text-xs font-bold text-slate-600 mb-1">الفرع (قائمة أو كتابة)</label>
+            <div class="relative flex items-center">
+              <input type="text" id="loadBranchInput" autocomplete="off" placeholder="اختر أو اكتب اسم الفرع..."
+                onfocus="openCombo('loadBranchInput', 'branches')"
+                oninput="filterCombo('loadBranchInput', 'branches')"
+                class="w-full border border-slate-300 rounded-xl pl-9 pr-3 py-2.5 bg-white font-semibold" />
+              <button type="button" onclick="toggleCombo('loadBranchInput', 'branches')" class="absolute left-2.5 text-slate-500 hover:text-slate-800 font-bold text-xs px-1">▼</button>
+            </div>
+            <div id="combo-list-loadBranchInput" class="combo-dropdown hidden"></div>
+          </div>
+
+          <!-- Item Combo -->
+          <div class="relative" data-combo="items">
+            <label class="block text-xs font-bold text-slate-600 mb-1">الصنف (قائمة أو كتابة)</label>
+            <div class="relative flex items-center">
+              <input type="text" id="loadItemInput" autocomplete="off" placeholder="اختر أو اكتب اسم الصنف..."
+                onfocus="openCombo('loadItemInput', 'items')"
+                oninput="filterCombo('loadItemInput', 'items')"
+                class="w-full border border-slate-300 rounded-xl pl-9 pr-3 py-2.5 bg-white font-semibold" />
+              <button type="button" onclick="toggleCombo('loadItemInput', 'items')" class="absolute left-2.5 text-slate-500 hover:text-slate-800 font-bold text-xs px-1">▼</button>
+            </div>
+            <div id="combo-list-loadItemInput" class="combo-dropdown hidden"></div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الكمية</label>
+            <input type="number" id="loadQtyInput" min="0" step="any" placeholder="مثال: 500" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 font-bold" />
+          </div>
+
+          <div>
+            <button onclick="addLoadEntry()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl transition">
+              + إضافة / تحديث التحميل
+            </button>
+          </div>
+        </div>
+
+        <!-- Current Loads Table -->
+        <div class="overflow-x-auto mt-4">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700">
+                <th class="p-2.5 border text-right">الفرع</th>
+                <th class="p-2.5 border text-right">الصنف</th>
+                <th class="p-2.5 border text-center">الكمية</th>
+                <th class="p-2.5 border text-center">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="loadsListBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Incoming Companies: United & Can -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl shadow p-5 border border-slate-200 space-y-3">
+          <h3 class="text-lg font-extrabold text-slate-800">وارد شركة يونايتد</h3>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <div class="relative flex-1" data-combo="items">
+              <div class="relative flex items-center">
+                <input type="text" id="unitedItemInput" autocomplete="off" placeholder="اختر أو اكتب الصنف..."
+                  onfocus="openCombo('unitedItemInput', 'items')"
+                  oninput="filterCombo('unitedItemInput', 'items')"
+                  class="w-full border border-slate-300 rounded-xl pl-8 pr-3 py-2 text-sm font-semibold" />
+                <button type="button" onclick="toggleCombo('unitedItemInput', 'items')" class="absolute left-2 text-slate-500 text-xs">▼</button>
+              </div>
+              <div id="combo-list-unitedItemInput" class="combo-dropdown hidden"></div>
+            </div>
+            <input type="number" id="unitedQtyInput" step="any" placeholder="الكمية" class="w-full sm:w-28 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold" />
+            <button onclick="addIncoming('united')" class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-xl font-bold text-sm">إضافة</button>
+          </div>
+          <div id="unitedList" class="space-y-1.5 text-sm"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow p-5 border border-slate-200 space-y-3">
+          <h3 class="text-lg font-extrabold text-slate-800">وارد شركة كان</h3>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <div class="relative flex-1" data-combo="items">
+              <div class="relative flex items-center">
+                <input type="text" id="canItemInput" autocomplete="off" placeholder="اختر أو اكتب الصنف..."
+                  onfocus="openCombo('canItemInput', 'items')"
+                  oninput="filterCombo('canItemInput', 'items')"
+                  class="w-full border border-slate-300 rounded-xl pl-8 pr-3 py-2 text-sm font-semibold" />
+                <button type="button" onclick="toggleCombo('canItemInput', 'items')" class="absolute left-2 text-slate-500 text-xs">▼</button>
+              </div>
+              <div id="combo-list-canItemInput" class="combo-dropdown hidden"></div>
+            </div>
+            <input type="number" id="canQtyInput" step="any" placeholder="الكمية" class="w-full sm:w-28 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold" />
+            <button onclick="addIncoming('can')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl font-bold text-sm">إضافة</button>
+          </div>
+          <div id="canList" class="space-y-1.5 text-sm"></div>
+        </div>
+      </div>
+
+      <!-- Equipment / Grants per Branch -->
+      <div class="bg-white rounded-2xl shadow p-5 border border-slate-200 space-y-3">
+        <h3 class="text-lg font-extrabold text-slate-800">منح الأجهزة للفروع (شاشة ٣٢، تكييف، كاتيل، ثلاجة عرض...)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+          <div class="relative" data-combo="branches">
+            <div class="relative flex items-center">
+              <input type="text" id="grantBranchInput" autocomplete="off" placeholder="اختر أو اكتب اسم الفرع..."
+                onfocus="openCombo('grantBranchInput', 'branches')"
+                oninput="filterCombo('grantBranchInput', 'branches')"
+                class="w-full border border-slate-300 rounded-xl pl-8 pr-3 py-2 text-sm font-semibold" />
+              <button type="button" onclick="toggleCombo('grantBranchInput', 'branches')" class="absolute left-2 text-slate-500 text-xs">▼</button>
+            </div>
+            <div id="combo-list-grantBranchInput" class="combo-dropdown hidden"></div>
+          </div>
+
+          <div class="relative" data-combo="devices">
+            <div class="relative flex items-center">
+              <input type="text" id="grantDeviceInput" autocomplete="off" placeholder="نوع الجهاز (مثال: شاشة ٣٢)"
+                onfocus="openCombo('grantDeviceInput', 'devices')"
+                oninput="filterCombo('grantDeviceInput', 'devices')"
+                class="w-full border border-slate-300 rounded-xl pl-8 pr-3 py-2 text-sm font-semibold" />
+              <button type="button" onclick="toggleCombo('grantDeviceInput', 'devices')" class="absolute left-2 text-slate-500 text-xs">▼</button>
+            </div>
+            <div id="combo-list-grantDeviceInput" class="combo-dropdown hidden"></div>
+          </div>
+
+          <input type="number" id="grantQtyInput" min="1" placeholder="العدد" class="border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold" />
+          <button onclick="addGrant()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl font-bold text-sm">إضافة منحة</button>
+        </div>
+        <div id="grantsList" class="space-y-1.5 text-sm"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: SETTINGS -->
+    <div id="panel-settings" class="no-print hidden space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl shadow p-5 border border-slate-200 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-extrabold text-slate-800">إدارة الفروع (<span id="branchesCount">0</span>)</h3>
+            <button type="button" onclick="resetDefaults()" class="text-xs font-bold text-blue-600 hover:underline">استعادة القائمة المدمجة</button>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="newBranchInput" placeholder="اسم فرع جديد..." class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold" />
+            <button onclick="addBranch()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl font-bold text-sm">إضافة فرع</button>
+          </div>
+          <div id="branchesManagerList" class="max-h-72 overflow-y-auto divide-y border rounded-xl"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow p-5 border border-slate-200 space-y-4">
+          <h3 class="text-lg font-extrabold text-slate-800">إدارة الأصناف (<span id="itemsCount">0</span>)</h3>
+          <div class="flex gap-2">
+            <input type="text" id="newItemInput" placeholder="اسم صنف جديد..." class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold" />
+            <button onclick="addItem()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl font-bold text-sm">إضافة صنف</button>
+          </div>
+          <div id="itemsManagerList" class="max-h-72 overflow-y-auto divide-y border rounded-xl"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow p-5 border border-slate-200 space-y-3">
+        <h3 class="text-lg font-extrabold text-slate-800">أصناف تحميلات البلاستيك (تُحسب تلقائيًا من إجمالي تحميلات الفروع)</h3>
+        <p class="text-xs text-slate-500">حدد الأصناف التي يتم تجميع إجمالي تحميلاتها في جدول "تحميلات البلاستيك" أسفل التقرير:</p>
+        <div id="plasticRulesContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-64 overflow-y-auto p-3 border rounded-xl bg-slate-50"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: REPORT PREVIEW -->
+    <div id="panel-report" class="space-y-4">
+      <div id="reportCaptureArea" class="print-area bg-white rounded-2xl shadow p-6 border border-slate-200 overflow-x-auto">
+        <div class="text-center font-extrabold text-lg mb-4 text-slate-900" id="reportDateHeader"></div>
+
+        <table id="mainReportTable" class="report-table w-full border-collapse mb-6">
+          <thead id="reportThead"></thead>
+          <tbody id="reportTbody"></tbody>
+          <tfoot id="reportTfoot"></tfoot>
+        </table>
+
+        <div id="subTablesContainer" class="flex flex-wrap items-start gap-6 justify-start"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Quick Add Modal -->
+  <div id="quickAddModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4 border border-slate-200">
+      <h3 id="quickAddTitle" class="text-lg font-extrabold text-slate-900">إضافة جديد</h3>
+      <div>
+        <label id="quickAddLabel" class="block text-xs font-bold text-slate-600 mb-1">الاسم</label>
+        <input type="text" id="quickAddInput" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeQuickAddModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-xl font-bold text-sm">إلغاء</button>
+        <button type="button" onclick="submitQuickAdd()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl font-bold text-sm">حفظ وإدراج</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_BRANCHES = ["فرع طنطا الرئيسي", "فرع القاهرة", "فرع الاسكندرية", "فرع الغربية", "فرع قنا", "فرع الشرقية", "فرع بورسعيد", "فرع الاسماعيلية", "فرع الاقصر", "فرع القليوبية", "فرع اسيوط", "فرع المنصورة", "فرع المنيا", "فرع البحيرة", "فرع سوهاج", "فرع بني سويف", "فرع الساحل", "مبيعات الادارة ( ابوعمر للتوريدات )", "احمد سمير", "توكيل اسيوط", "فرع الغردقة", "يوسف السباعى", "فرع المنصورة ( ا. هشام )", "ا. ايمن الكومى ( هايبرات )", "فرع السويس", "توكيل المنصورة", "فرع البحيرة ( ا. احمد الطيبي)", "بلال (هايبرات )", "فرع العريش", "معروف خلاف", "فرع بنى سويف", "فرع الاسكندرية ( هاييبرات )", "محمد العربي", "فرع الجيزة", "مبيعات الادارة", "شركة ارتى للتوريدات", "فرع العريش ( احمد حمام )", "فرع العريش ( محمد جمال )", "فرع المنصورة ( ا. مختار )", "فرع المنصورة ( ا. مختار ) المشرف عاطف العطار", "شركة ريتاج الندى ( محمد العربي )", "فرع الشرقية ( ا. مختار )", "فرع القليوبية ( ا. مختار )", "فرع الغربية ( ا. مختار )", "فرع كفر الشيخ ( ا. مختار )", "فرع البحيرة ( ا. مختار )", "فرع الغربية ( ا. محمد نصر )", "فرع البحيرة ( ا. احمد مصباح )", "ا. مختار تجزئة الفروع"];
+    const DEFAULT_ITEMS = ["تونه فرست قطع 140", "مياه اكتيفيان", "كولا 250", "كولا 385", "كولا 1 لتر", "فرست 275 زجاج", "شنايدر 275 زجاج", "شنايدر 1 لتر", "شنايدر 1 لتر عرض", "شنايدر 385", "شنايدر 385 عرض", "كوراج 385", "كوراج 1 لتر", "كانز شنايدر 330", "كانز فرست 330", "ظرف فرست", "ظرف فريش", "تيترباك فرست", "تيترباك فريش", "نغم 60", "دهب 70", "دهب 105", "جولد 70", "جولد 70 * 72", "جولد 70 * 48", "جولد 105 *4ق", "جولد 105 *3ق", "جولد 110", "جولد 120", "نيو جولد 100", "جولد 100 *48", "جولد 100 * 24", "كير 125", "جولد سائل 750", "جولد سائل 750 عرض", "مسحوق 220", "معطر جولد 500", "معطر جولد 460", "معطر جولد 460 عرض", "ملمع زجاج جولد", "ملمع زجاج 550 عرض", "شاور جل", "شاور جل عرض", "هاند سوب", "منظف حمام", "جيب ترو", "جيب ترو 10 باكيت", "جيب رايت", "جيب لايت", "سحب 100 * 48", "علب 150 * 24", "سحب 550 رايت", "سحب 550 رايت عرض", "سحب 550 لايت", "سحب 500 لايت", "سحب 500 ترو", "سحب 500 ترو عرض", "بكر حمام ترو", "بكرحمام رايت", "بكر حمام 2 بكره ملون", "بكر مطبخ ترو", "حفاضة بيبي كير لارج", "حفاضة بيبي كير وسط", "حفاضة بيبي كير جونيور", "حفاضة vip لارج", "حفاضات vip وسط", "حفاضات vip 5*40", "حفاضات امداد 50 ق", "حفاضات بيبي لايت لارج", "حفاضات بيبي لايت جيونيور", "حفاضات بيبي لايت وسط", "موبيلكس 15%", "معطر جاردن 250", "فرست ظرف 200", "تيتراباك فرست", "تيتراباك فريش", "غاز 300", "طائر 200", "بودره 80", "طائر 250", "جولد سائل عرض", "زاحف 250", "سائل 750", "ثلج 250", "معطر 250 10%", "تونه 140", "فرست 385", "طائر عرض", "ملمع عرض", "عرض طائر + زاحف", "ملمع موبليكس عرض", "جولد 100", "طائر عرض 2ق", "زاحف عرض", "معطر 500 مزيل روائح", "فرست 1 لتر", "تيتراباك اناناس +فراولة+برتقال", "تيتراباك مانجو", "معطر جاردن 420", "معطر جهاز 260", "تيترابك انانس + برتقال", "تيتراباك تفاح + مانجو", "ثلج 250 اخضر", "تيترا باك فرست مشكل", "تيتراباك فرست مانجو", "تيتراباك فرست فراولة", "تيتراباك فرست كوكتيل", "تيتراباك فرست برتقال", "تيتراباك فريش جوافه", "بكر رايت حمام", "ملمع متعدد 15 %", "ملمع افران 15 %", "ملمع موبيلكس 15%", "قرص * 24", "قرص 510", "ثلج 250 ازرق", "منظف حمام جولد 500", "موبيلكس 300", "تيتراباك فرست اناناس + فراولة", "تيتراباك فرست تفاح", "تيتراباك فرست اناناس", "تيتراباك فرست جوافة", "تيتراباك فرست رومان", "تيتراباك فرست تفاح + رومان", "تيتراباك فريش تفاح", "تيتراباك فريش كوكتيل", "اكاى ضد الصدأ", "اكاى الكتريك", "اكاى موتورز", "اكاى بلال ايس", "اكاى فبريك", "اكاى مشكل", "غاز 400 كامينج", "كانز مشكل 330", "موبيلكس افران + استانلس", "ملمع زجاج موبيلكس", "ملمع استانلس", "طائر 250 عرض", "زاحف عرض 2 ق", "معطر جهاز عرض", "ملمع افران", "اكاى", "ظرف", "جولد 100 * 24 ق", "جولد 100 * 48 ق", "جولد فراتس * 4 ق", "ايس بوكس", "ظرف فريش * 24 ق", "سحب 100*48", "سحب 550 ترو", "صابون كير 125", "راجون اكوامائى", "راجون لافندر", "تك اوف", "ثلج 250 عرض", "طائر 200 عرض", "شنايدر زجاج 275", "فرست زجاج 275", "بيبي لايت لارج", "بيبي لايت جونيور", "موبيلكس عرض", "بيبي لايت وسط"];
+    const DEFAULT_DEVICES = ["شاشة ٣٢", "تكييف", "كاتيل", "ثلاجة عرض"];
+    const DEFAULT_PLASTIC_ITEMS = [
+      "مياه اكتيفيان",
+      "كولا 250",
+      "كولا 385",
+      "كولا 1 لتر",
+      "شنايدر 275 زجاج",
+      "كانز شنايدر 330",
+      "كانز فرست 330"
+    ];
+
+    const STORAGE_KEY = "branch_loads_system_v4_3";
+    let quickAddMode = "branch";
+
+    let state = {
+      branches: [...DEFAULT_BRANCHES],
+      items: [...DEFAULT_ITEMS],
+      plasticItems: [...DEFAULT_PLASTIC_ITEMS],
+      days: {}
+    };
+
+    function openQuickAddModal(mode) {
+      quickAddMode = mode;
+      const modal = document.getElementById("quickAddModal");
+      const title = document.getElementById("quickAddTitle");
+      const label = document.getElementById("quickAddLabel");
+      const inp = document.getElementById("quickAddInput");
+      if (mode === "branch") {
+        title.textContent = "إضافة فرع جديد";
+        label.textContent = "اسم الفرع الجديد";
+        inp.placeholder = "مثال: فرع طنطا الجديد";
+      } else {
+        title.textContent = "إضافة صنف جديد";
+        label.textContent = "اسم الصنف الجديد";
+        inp.placeholder = "مثال: راجون لافندر أو زاحف 250";
+      }
+      inp.value = "";
+      modal.classList.remove("hidden");
+      setTimeout(() => inp.focus(), 50);
+    }
+
+    function closeQuickAddModal() {
+      document.getElementById("quickAddModal").classList.add("hidden");
+    }
+
+    function submitQuickAdd() {
+      const val = document.getElementById("quickAddInput").value.trim();
+      if (!val) return;
+      if (quickAddMode === "branch") {
+        if (!state.branches.includes(val)) state.branches.push(val);
+        document.getElementById("loadBranchInput").value = val;
+        document.getElementById("grantBranchInput").value = val;
+      } else {
+        if (!state.items.includes(val)) state.items.push(val);
+        document.getElementById("loadItemInput").value = val;
+        document.getElementById("unitedItemInput").value = val;
+        document.getElementById("canItemInput").value = val;
+      }
+      saveState();
+      refreshDropdowns();
+      closeQuickAddModal();
+    }
+
+    function resetDefaults() {
+      state.branches = [...DEFAULT_BRANCHES];
+      state.items = [...DEFAULT_ITEMS];
+      saveState();
+      refreshDropdowns();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function getSourceList(type) {
+      if (type === "branches") return state.branches;
+      if (type === "items") return state.items;
+      if (type === "devices") return DEFAULT_DEVICES;
+      return [];
+    }
+
+    function renderComboOptions(inputId, type, filterText = "") {
+      const listEl = document.getElementById(`combo-list-${inputId}`);
+      if (!listEl) return;
+      const q = String(filterText || "").trim().toLowerCase();
+      const source = getSourceList(type);
+      const filtered = q ? source.filter(item => item.toLowerCase().includes(q)) : source;
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="px-3 py-2 text-xs text-slate-500">سيتم إضافة "${escapeHtml(filterText)}" كقيمة جديدة عند الحفظ</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      filtered.forEach(item => {
+        const div = document.createElement("div");
+        div.className = "combo-option";
+        div.textContent = item;
+        div.addEventListener("mousedown", function(e) {
+          e.preventDefault();
+          selectComboItem(inputId, item);
+        });
+        listEl.appendChild(div);
+      });
+    }
+
+    function closeAllCombos(exceptId = null) {
+      document.querySelectorAll(".combo-dropdown").forEach(el => {
+        if (!exceptId || el.id !== `combo-list-${exceptId}`) {
+          el.classList.add("hidden");
+        }
+      });
+    }
+
+    function openCombo(inputId, type) {
+      closeAllCombos(inputId);
+      const inp = document.getElementById(inputId);
+      renderComboOptions(inputId, type, "");
+      const listEl = document.getElementById(`combo-list-${inputId}`);
+      if (listEl) listEl.classList.remove("hidden");
+      if (inp) inp.select();
+    }
+
+    function toggleCombo(inputId, type) {
+      const listEl = document.getElementById(`combo-list-${inputId}`);
+      if (!listEl) return;
+      if (!listEl.classList.contains("hidden")) {
+        listEl.classList.add("hidden");
+      } else {
+        openCombo(inputId, type);
+      }
+    }
+
+    function filterCombo(inputId, type) {
+      const inp = document.getElementById(inputId);
+      renderComboOptions(inputId, type, inp ? inp.value : "");
+      const listEl = document.getElementById(`combo-list-${inputId}`);
+      if (listEl) listEl.classList.remove("hidden");
+    }
+
+    function selectComboItem(inputId, value) {
+      const inp = document.getElementById(inputId);
+      if (inp) inp.value = value;
+      closeAllCombos();
+    }
+
+    document.addEventListener("click", function(e) {
+      if (!e.target.closest("[data-combo]")) {
+        closeAllCombos();
+      }
+    });
+
+    function getTodayLocalDate() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state = {
+            branches: Array.isArray(parsed.branches) && parsed.branches.length ? parsed.branches : [...DEFAULT_BRANCHES],
+            items: Array.isArray(parsed.items) && parsed.items.length ? parsed.items : [...DEFAULT_ITEMS],
+            plasticItems: Array.isArray(parsed.plasticItems) ? parsed.plasticItems : [...DEFAULT_PLASTIC_ITEMS],
+            days: parsed.days || {}
+          };
+        }
+      } catch (e) {
+        console.error(e);
+      }
+      const dateInput = document.getElementById("reportDate");
+      if (!dateInput.value) {
+        dateInput.value = getTodayLocalDate();
+      }
+      ensureDayData(dateInput.value);
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getCurrentDateKey() {
+      return document.getElementById("reportDate").value || getTodayLocalDate();
+    }
+
+    function ensureDayData(dateKey) {
+      if (!state.days[dateKey]) {
+        state.days[dateKey] = {
+          loads: [],
+          united: [],
+          can: [],
+          grants: []
+        };
+      }
+      return state.days[dateKey];
+    }
+
+    function formatArabicDate(dateStr) {
+      if (!dateStr) return "";
+      const parts = dateStr.split("-");
+      if (parts.length !== 3) return dateStr;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function switchTab(tabName) {
+      ["entry", "settings", "report"].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tabName);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          btn.className = "tab-btn px-5 py-2.5 rounded-xl font-bold text-sm bg-blue-600 text-white";
+        } else {
+          btn.className = "tab-btn px-5 py-2.5 rounded-xl font-bold text-sm bg-slate-100 text-slate-700 hover:bg-slate-200";
+        }
+      });
+      if (tabName === "report") {
+        renderReport();
+      }
+    }
+
+    function refreshDropdowns() {
+      renderManagers();
+    }
+
+    function renderManagers() {
+      document.getElementById("branchesCount").textContent = state.branches.length;
+      document.getElementById("itemsCount").textContent = state.items.length;
+
+      document.getElementById("branchesManagerList").innerHTML = state.branches.map((b, idx) => `
+        <div class="flex items-center justify-between px-3 py-2 text-sm">
+          <span class="font-semibold">${escapeHtml(b)}</span>
+          <button onclick="removeBranch(${idx})" class="text-rose-600 hover:underline text-xs font-bold">حذف</button>
+        </div>
+      `).join("");
+
+      document.getElementById("itemsManagerList").innerHTML = state.items.map((it, idx) => `
+        <div class="flex items-center justify-between px-3 py-2 text-sm">
+          <span class="font-semibold">${escapeHtml(it)}</span>
+          <button onclick="removeItem(${idx})" class="text-rose-600 hover:underline text-xs font-bold">حذف</button>
+        </div>
+      `).join("");
+
+      document.getElementById("plasticRulesContainer").innerHTML = state.items.map((it, idx) => {
+        const checked = state.plasticItems.includes(it) ? "checked" : "";
+        return `
+          <label class="flex items-center gap-2 text-xs font-bold cursor-pointer bg-white p-2 rounded border">
+            <input type="checkbox" ${checked} onchange="togglePlasticItemByIndex(${idx}, this.checked)" />
+            <span>${escapeHtml(it)}</span>
+          </label>
+        `;
+      }).join("");
+    }
+
+    function addBranch() {
+      const inp = document.getElementById("newBranchInput");
+      const val = inp.value.trim();
+      if (!val) return;
+      if (!state.branches.includes(val)) {
+        state.branches.push(val);
+        saveState();
+        refreshDropdowns();
+      }
+      inp.value = "";
+    }
+
+    function removeBranch(idx) {
+      state.branches.splice(idx, 1);
+      saveState();
+      refreshDropdowns();
+      renderEntryLists();
+    }
+
+    function addItem() {
+      const inp = document.getElementById("newItemInput");
+      const val = inp.value.trim();
+      if (!val) return;
+      if (!state.items.includes(val)) {
+        state.items.push(val);
+        saveState();
+        refreshDropdowns();
+      }
+      inp.value = "";
+    }
+
+    function removeItem(idx) {
+      const removed = state.items[idx];
+      state.items.splice(idx, 1);
+      state.plasticItems = state.plasticItems.filter(x => x !== removed);
+      saveState();
+      refreshDropdowns();
+      renderEntryLists();
+    }
+
+    function togglePlasticItemByIndex(idx, isChecked) {
+      const itemName = state.items[idx];
+      if (!itemName) return;
+      if (isChecked) {
+        if (!state.plasticItems.includes(itemName)) state.plasticItems.push(itemName);
+      } else {
+        state.plasticItems = state.plasticItems.filter(x => x !== itemName);
+      }
+      saveState();
+    }
+
+    function ensureBranchInList(name) {
+      if (name && !state.branches.includes(name)) {
+        state.branches.push(name);
+      }
+    }
+
+    function ensureItemInList(name) {
+      if (name && !state.items.includes(name)) {
+        state.items.push(name);
+      }
+    }
+
+    function addLoadEntry() {
+      const branch = document.getElementById("loadBranchInput").value.trim();
+      const item = document.getElementById("loadItemInput").value.trim();
+      const qty = parseFloat(document.getElementById("loadQtyInput").value);
+      if (!branch || !item || isNaN(qty)) return;
+
+      ensureBranchInList(branch);
+      ensureItemInList(item);
+
+      const day = ensureDayData(getCurrentDateKey());
+      const existing = day.loads.find(x => x.branch === branch && x.item === item);
+      if (existing) {
+        existing.qty = qty;
+      } else {
+        day.loads.push({ branch, item, qty });
+      }
+      document.getElementById("loadQtyInput").value = "";
+      saveState();
+      refreshDropdowns();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function deleteLoadEntry(idx) {
+      const day = ensureDayData(getCurrentDateKey());
+      day.loads.splice(idx, 1);
+      saveState();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function addIncoming(company) {
+      const inputId = company === "united" ? "unitedItemInput" : "canItemInput";
+      const qtyId = company === "united" ? "unitedQtyInput" : "canQtyInput";
+      const item = document.getElementById(inputId).value.trim();
+      const qty = parseFloat(document.getElementById(qtyId).value);
+      if (!item || isNaN(qty)) return;
+
+      ensureItemInList(item);
+      const day = ensureDayData(getCurrentDateKey());
+      const existing = day[company].find(x => x.item === item);
+      if (existing) {
+        existing.qty = qty;
+      } else {
+        day[company].push({ item, qty });
+      }
+      document.getElementById(inputId).value = "";
+      document.getElementById(qtyId).value = "";
+      saveState();
+      refreshDropdowns();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function deleteIncoming(company, idx) {
+      const day = ensureDayData(getCurrentDateKey());
+      day[company].splice(idx, 1);
+      saveState();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function addGrant() {
+      const branch = document.getElementById("grantBranchInput").value.trim();
+      const device = document.getElementById("grantDeviceInput").value.trim();
+      const qty = parseFloat(document.getElementById("grantQtyInput").value);
+      if (!branch || !device || isNaN(qty) || qty <= 0) return;
+
+      ensureBranchInList(branch);
+      const day = ensureDayData(getCurrentDateKey());
+      day.grants.push({ branch, device, qty });
+      document.getElementById("grantBranchInput").value = "";
+      document.getElementById("grantDeviceInput").value = "";
+      document.getElementById("grantQtyInput").value = "";
+      saveState();
+      refreshDropdowns();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function deleteGrant(idx) {
+      const day = ensureDayData(getCurrentDateKey());
+      day.grants.splice(idx, 1);
+      saveState();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function clearCurrentDay() {
+      const key = getCurrentDateKey();
+      state.days[key] = { loads: [], united: [], can: [], grants: [] };
+      saveState();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function renderEntryLists() {
+      const day = ensureDayData(getCurrentDateKey());
+
+      document.getElementById("loadsListBody").innerHTML = day.loads.length
+        ? day.loads.map((row, idx) => `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2 border font-semibold">${escapeHtml(row.branch)}</td>
+            <td class="p-2 border">${escapeHtml(row.item)}</td>
+            <td class="p-2 border text-center font-bold">${row.qty}</td>
+            <td class="p-2 border text-center">
+              <button onclick="deleteLoadEntry(${idx})" class="text-rose-600 hover:underline text-xs font-bold">حذف</button>
+            </td>
+          </tr>
+        `).join("")
+        : `<tr><td colspan="4" class="p-4 text-center text-slate-400">لا توجد تحميلات مسجلة لهذا اليوم بعد</td></tr>`;
+
+      ["united", "can"].forEach(comp => {
+        const container = document.getElementById(`${comp}List`);
+        container.innerHTML = day[comp].length
+          ? day[comp].map((r, idx) => `
+            <div class="flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded-lg border">
+              <span><strong>${escapeHtml(r.item)}</strong>: ${r.qty}</span>
+              <button onclick="deleteIncoming('${comp}', ${idx})" class="text-rose-600 text-xs font-bold">حذف</button>
+            </div>
+          `).join("")
+          : `<div class="text-xs text-slate-400">لا توجد بيانات مسجلة</div>`;
+      });
+
+      document.getElementById("grantsList").innerHTML = day.grants.length
+        ? day.grants.map((g, idx) => `
+          <div class="flex items-center justify-between bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+            <span><strong>${escapeHtml(g.branch)}</strong> — ${escapeHtml(g.device)} (العدد: <strong>${g.qty}</strong>)</span>
+            <button onclick="deleteGrant(${idx})" class="text-rose-600 text-xs font-bold">حذف</button>
+          </div>
+        `).join("")
+        : `<div class="text-xs text-slate-400">لا توجد منح أجهزة مسجلة لهذا اليوم</div>`;
+    }
+
+    function computeReportData() {
+      const dateKey = getCurrentDateKey();
+      const day = ensureDayData(dateKey);
+
+      const activeItemsSet = new Set(day.loads.map(l => l.item));
+      const activeItems = state.items.filter(it => activeItemsSet.has(it));
+      day.loads.forEach(l => {
+        if (!activeItems.includes(l.item)) activeItems.push(l.item);
+      });
+
+      const activeBranchesSet = new Set(day.loads.map(l => l.branch));
+      const activeBranches = state.branches.filter(b => activeBranchesSet.has(b));
+      day.loads.forEach(l => {
+        if (!activeBranches.includes(l.branch)) activeBranches.push(l.branch);
+      });
+
+      const matrix = {};
+      activeBranches.forEach(b => {
+        matrix[b] = {};
+        activeItems.forEach(it => matrix[b][it] = 0);
+      });
+
+      day.loads.forEach(l => {
+        if (!matrix[l.branch]) matrix[l.branch] = {};
+        matrix[l.branch][l.item] = (matrix[l.branch][l.item] || 0) + Number(l.qty || 0);
+      });
+
+      const totals = {};
+      activeItems.forEach(it => {
+        totals[it] = activeBranches.reduce((acc, b) => acc + (matrix[b][it] || 0), 0);
+      });
+
+      const plasticRows = state.plasticItems
+        .map(it => ({ item: it, qty: totals[it] || 0 }))
+        .filter(r => r.qty > 0);
+
+      return {
+        dateKey,
+        formattedDate: formatArabicDate(dateKey),
+        activeBranches,
+        activeItems,
+        matrix,
+        totals,
+        plasticRows,
+        united: day.united || [],
+        can: day.can || [],
+        grants: day.grants || []
+      };
+    }
+
+    function renderReport() {
+      const data = computeReportData();
+      document.getElementById("reportDateHeader").textContent = data.formattedDate;
+
+      const thead = document.getElementById("reportThead");
+      const tbody = document.getElementById("reportTbody");
+      const tfoot = document.getElementById("reportTfoot");
+      const subContainer = document.getElementById("subTablesContainer");
+
+      thead.innerHTML = `
+        <tr>
+          <th>الفروع</th>
+          ${data.activeItems.map(it => `<th>${escapeHtml(it)}</th>`).join("")}
+        </tr>
+      `;
+
+      tbody.innerHTML = data.activeBranches.length
+        ? data.activeBranches.map(b => `
+          <tr>
+            <td class="branch-cell">${escapeHtml(b)}</td>
+            ${data.activeItems.map(it => {
+              const val = data.matrix[b][it];
+              return `<td>${val ? val : ""}</td>`;
+            }).join("")}
+          </tr>
+        `).join("")
+        : `<tr><td colspan="${Math.max(1, data.activeItems.length + 1)}" class="py-6 text-slate-400">لا توجد بيانات تحميلات لعرضها</td></tr>`;
+
+      tfoot.innerHTML = data.activeBranches.length ? `
+        <tr class="total-row">
+          <td>الاجمالى</td>
+          ${data.activeItems.map(it => `<td>${data.totals[it] || 0}</td>`).join("")}
+        </tr>
+      ` : "";
+
+      let subHtml = "";
+
+      if (data.grants.length) {
+        data.grants.forEach(g => {
+          subHtml += `
+            <table class="sub-table">
+              <thead>
+                <tr><th colspan="2">${escapeHtml(g.branch)}</th></tr>
+              </thead>
+              <tbody>
+                <tr class="highlight-td">
+                  <td>${escapeHtml(g.device)}</td>
+                  <td>${g.qty}</td>
+                </tr>
+              </tbody>
+            </table>
+          `;
+        });
+      }
+
+      if (data.plasticRows.length) {
+        subHtml += `
+          <table class="sub-table">
+            <thead>
+              <tr><th colspan="2">تحميلات البلاستيك</th></tr>
+            </thead>
+            <tbody>
+              ${data.plasticRows.map(r => `
+                <tr class="highlight-td">
+                  <td>${escapeHtml(r.item)}</td>
+                  <td>${r.qty}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      if (data.united.length) {
+        subHtml += `
+          <table class="sub-table">
+            <thead>
+              <tr><th colspan="2">وارد شركة يونايتد</th></tr>
+            </thead>
+            <tbody>
+              ${data.united.map(r => `
+                <tr>
+                  <td>${escapeHtml(r.item)}</td>
+                  <td>${r.qty}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      if (data.can.length) {
+        subHtml += `
+          <table class="sub-table">
+            <thead>
+              <tr><th colspan="2">وارد شركة كان</th></tr>
+            </thead>
+            <tbody>
+              ${data.can.map(r => `
+                <tr>
+                  <td>${escapeHtml(r.item)}</td>
+                  <td>${r.qty}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      subContainer.innerHTML = subHtml;
+    }
+
+    function updateReport() {
+      ensureDayData(getCurrentDateKey());
+      saveState();
+      renderEntryLists();
+      renderReport();
+    }
+
+    function exportExcel() {
+      const data = computeReportData();
+      const aoa = [];
+      aoa.push([data.formattedDate]);
+      aoa.push(["الفروع", ...data.activeItems]);
+
+      data.activeBranches.forEach(b => {
+        aoa.push([b, ...data.activeItems.map(it => data.matrix[b][it] || "")]);
+      });
+
+      const totalRowIndex = aoa.length + 1;
+      const totalRow = ["الاجمالى"];
+      data.activeItems.forEach((it, idx) => {
+        const colLetter = XLSX.utils.encode_col(idx + 1);
+        totalRow.push({ f: `SUM(${colLetter}3:${colLetter}${totalRowIndex - 1})` });
+      });
+      aoa.push(totalRow);
+
+      aoa.push([]);
+      if (data.plasticRows.length) {
+        aoa.push(["تحميلات البلاستيك", "الكمية"]);
+        data.plasticRows.forEach(r => aoa.push([r.item, r.qty]));
+        aoa.push([]);
+      }
+      if (data.united.length) {
+        aoa.push(["وارد شركة يونايتد", "الكمية"]);
+        data.united.forEach(r => aoa.push([r.item, r.qty]));
+        aoa.push([]);
+      }
+      if (data.can.length) {
+        aoa.push(["وارد شركة كان", "الكمية"]);
+        data.can.forEach(r => aoa.push([r.item, r.qty]));
+        aoa.push([]);
+      }
+      if (data.grants.length) {
+        aoa.push(["منح الأجهزة", "الجهاز", "العدد"]);
+        data.grants.forEach(g => aoa.push([g.branch, g.device, g.qty]));
+      }
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws["!dir"] = "rtl";
+      XLSX.utils.book_append_sheet(wb, ws, `تقرير ${data.dateKey}`);
+      XLSX.writeFile(wb, `تقرير_التحميلات_${data.dateKey}.xlsx`);
+    }
+
+    function exportPDF() {
+      switchTab("report");
+      renderReport();
+      const element = document.getElementById("reportCaptureArea");
+      const dateKey = getCurrentDateKey();
+      const opt = {
+        margin: 8,
+        filename: `تقرير_التحميلات_${dateKey}.pdf`,
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }
+      };
+      html2pdf().set(opt).from(element).save();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .split("&").join("&amp;")
+        .split("<").join("&lt;")
+        .split(">").join("&gt;")
+        .split('"').join("&quot;");
+    }
+
+    loadState();
+    refreshDropdowns();
+    renderEntryLists();
+    renderReport();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
